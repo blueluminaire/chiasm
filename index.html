@@ -3,21 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Cassette Player — V1</title>
+  <title>Cassette Player — V1.1</title>
   <style>
-    /* === Styling (PLAYER BODY + CONTROLS) === */
     :root{
-      --bg:#111217;
-      --plastic:#222429;
-      --plastic-2:#1b1d20;
-      --accent:#3a3f44;
-      --metal:#9ba3a8;
-      --glass:rgba(255,255,255,0.06);
-      --muted:#bdb7b0;
+      --bg:#0e0f11;
+      --muted:#cfcac6;
       --control:#2e3236;
-      --control-active:#9aa0a6;
-      --shadow:rgba(0,0,0,0.6);
-      --size:760px; /* design size, scales */
+      --size:820px;
     }
     html,body{height:100%;}
     body{
@@ -26,41 +18,26 @@
       display:flex;
       align-items:center;
       justify-content:center;
-      -webkit-font-smoothing:antialiased;
-      -moz-osx-font-smoothing:grayscale;
-      padding:24px;
+      padding:28px;
       box-sizing:border-box;
-      font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
     }
 
-    /* Container centers and scales the player responsively */
     .wrap{
-      width:calc(min(92vw, var(--size)));
-      max-width:var(--size);
-      aspect-ratio: 16/9; /* flexible; canvas will center the player within */
-      display:flex;
-      align-items:center;
-      justify-content:center;
-    }
-
-    .player-card{
       width:100%;
-      height:100%;
+      max-width:var(--size);
       display:flex;
       flex-direction:column;
       align-items:center;
-      justify-content:center;
+      gap:14px;
     }
 
-    canvas{ display:block; width:100%; height:calc(100% - 72px); border-radius:10px; }
+    /* explicit canvas height so it renders on all browsers */
+    canvas{ width:100%; height: min(60vh,420px); border-radius:10px; display:block; }
 
     .controls{
-      height:64px;
       display:flex;
       gap:12px;
-      margin-top:12px;
-      align-items:center;
-      justify-content:center;
     }
     .btn{
       background:linear-gradient(180deg,var(--control),#191b1d);
@@ -75,50 +52,37 @@
       justify-content:center;
       cursor:pointer;
       user-select:none;
-      font-weight:600;
+      font-weight:700;
       letter-spacing:0.6px;
-      transition:transform .08s ease, box-shadow .08s ease;
     }
-    .btn:active{ transform:translateY(1px); }
     .btn.play{ background:linear-gradient(180deg,#2a6b47,#1f563b); }
     .btn.stop{ background:linear-gradient(180deg,#6b2a2a,#4b1f1f); }
 
-    /* touchscreen-friendly */
     @media (max-width:520px){
-      .btn{ width:80px; height:44px; font-size:14px; }
-    }
-
-    /* small flourish around player */
-    .frame-shadow{
-      pointer-events:none;
+      .btn{ width:84px; height:44px; font-size:14px; }
     }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="player-card">
-      <!-- Canvas area -->
-      <canvas id="canvas"></canvas>
-
-      <!-- Controls -->
-      <div class="controls" aria-hidden="false">
-        <button id="rew" class="btn">REW</button>
-        <button id="stop" class="btn stop">STOP</button>
-        <button id="play" class="btn play">PLAY</button>
-        <button id="ff" class="btn">FF</button>
-      </div>
+    <canvas id="canvas" aria-label="Cassette player canvas"></canvas>
+    <div class="controls" role="group" aria-label="player controls">
+      <button id="rew" class="btn">REW</button>
+      <button id="stop" class="btn stop">STOP</button>
+      <button id="play" class="btn play">PLAY</button>
+      <button id="ff" class="btn">FF</button>
     </div>
   </div>
 
   <script>
-  /* =======================================================
+  /* ======================================================
      1. configuration
-     ======================================================= */
-  const AUDIO_SRC = ''; // <-- Put a relative or absolute audio file URL here to enable audio
+     ====================================================== */
+  const AUDIO_SRC = ''; // <-- leave empty or set an audio URL
 
-  /* =======================================================
-     2. HTML references
-     ======================================================= */
+  /* ======================================================
+     2. HTML refs
+     ====================================================== */
   const canvas = document.getElementById('canvas');
   const ctx = canvas.getContext('2d');
   const btnPlay = document.getElementById('play');
@@ -126,399 +90,199 @@
   const btnFF = document.getElementById('ff');
   const btnRew = document.getElementById('rew');
 
-  /* Audio element (only created if src provided) */
+  /* audio element only if provided */
   let audio = null;
   if (AUDIO_SRC) {
     audio = new Audio(AUDIO_SRC);
     audio.crossOrigin = 'anonymous';
   }
 
-  /* =======================================================
-     3. styling / layout helpers
-     ======================================================= */
-  function resizeCanvas() {
+  /* ======================================================
+     3. layout helpers
+     ====================================================== */
+  function fitCanvas(){
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const rect = canvas.getBoundingClientRect();
-    canvas.width = Math.round(rect.width * dpr);
-    canvas.height = Math.round(rect.height * dpr);
+    // ensure non-zero size
+    const w = Math.max(300, Math.round(rect.width));
+    const h = Math.max(200, Math.round(rect.height));
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    drawStatic();
   }
-  window.addEventListener('resize', resizeCanvas);
 
-  /* =======================================================
-     4. cassette state
-     ======================================================= */
+  window.addEventListener('resize', ()=>{ fitCanvas(); draw(); });
+
+  /* ======================================================
+     4. state
+     ====================================================== */
   const state = {
-    mode: 'stopped', // 'playing', 'stopped', 'ff', 'rew'
-    tapePos: 0.5, // fraction wound on right reel (0..1)
-    lastTime: performance.now(),
-    // reel rotation angles (radians)
+    mode: 'stopped', // 'playing','stopped','ff','rew'
+    tapePos: 0.48, // fraction on right reel
     leftAngle: 0,
-    rightAngle: 0
+    rightAngle: 0,
+    last: performance.now()
   };
 
-  /* physical sizes in CSS pixels (design units) */
-  const design = {
-    width: 800,
-    height: 450
-  };
+  const SPEEDS = { playing: 0.03, ff: 0.28, rew: -0.28 };
+  const reel = { hub: 14, tapeLayer: 18, drawRadius: 36 };
+  let stripeOffset = 0;
 
-  /* cassette placement inside canvas (proportional)
-     We'll compute on each draw to stay responsive.
-  */
-
-  /* =======================================================
-     5. audio handling
-     ======================================================= */
-  function setMode(newMode){
-    if (state.mode === newMode) return;
-    state.mode = newMode;
-    // audio handling
+  /* ======================================================
+     5. controls
+     ====================================================== */
+  function setMode(m){
+    if (state.mode === m) return;
+    state.mode = m;
     if (!audio) return;
-    if (newMode === 'playing'){
-      audio.play().catch(()=>{});
-    } else if (newMode === 'stopped'){
-      audio.pause();
-      // keep position
-    } else {
-      // FF or REW: pause audio (no pitch manipulation)
-      audio.pause();
-    }
+    if (m === 'playing') audio.play().catch(()=>{});
+    else audio.pause();
   }
-
   btnPlay.addEventListener('click', ()=> setMode('playing'));
   btnStop.addEventListener('click', ()=> setMode('stopped'));
   btnFF.addEventListener('click', ()=> setMode('ff'));
   btnRew.addEventListener('click', ()=> setMode('rew'));
 
-  /* =======================================================
-     6. animation constants
-     ======================================================= */
-  // tape linear speeds (fraction per second). positive increases tapePos (winds right)
-  const SPEEDS = {
-    playing: 0.03,    // slow
-    ff: 0.28,         // fast
-    rew: -0.28,       // rewind
-    stopped: 0
-  };
+  /* keyboard accessibility */
+  [btnPlay,btnStop,btnFF,btnRew].forEach(b=>{ b.setAttribute('tabindex','0'); });
 
-  /* We'll map tape linear speed (fraction/sec) to reel angular speeds via current effective radii.
-     Reel effective radius = hub + tapeLayer * wound_fraction
-  */
-  const reel = {
-    hub: 14, // px (visual)
-    tapeLayer: 18,
-    drawRadius: 36
-  };
+  /* ======================================================
+     6. drawing helpers
+     ====================================================== */
+  function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  function circle(ctx,x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
 
-  /* visual tweak for tape draw movement */
-  let tapeStripeOffset = 0;
-
-  /* =======================================================
-     7. drawing: cassette + reels + tape path
-     ======================================================= */
-  function drawStatic(){
-    // for initial static background
-    draw();
-  }
-
-  function draw(){
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    // clear
-    ctx.clearRect(0,0,w,h);
-
-    // center area for cassette
-    const padX = Math.min(40, w*0.04);
-    const padY = Math.min(36, h*0.05);
-    const boxW = w - padX*2;
-    const boxH = h - padY*2 - 72* ( (h<260)?0.15:0); // leave space for controls
-    const cx = w/2;
-    const cy = h/2 - 16;
-
-    // Draw player housing
-    drawHousing(cx, cy, boxW, boxH);
-
-    // cassette placement inside housing
-    const cW = Math.min(boxW*0.86, boxH*0.72);
-    const cH = cW * 0.58; // cassette aspect ratio
-    const cX = cx - cW/2;
-    const cY = cy - cH/2;
-
-    drawCassette(cX, cY, cW, cH);
-  }
-
-  function drawHousing(x, y, w, h){
-    const r = 10;
-    // shadow panel
+  function drawHousing(cx,cy,w,h){
     ctx.save();
-    ctx.fillStyle = '#0f1113';
-    roundRect(ctx, x - w/2 - 6, y - h/2 - 6, w+12, h+12, r+4);
+    // outer shell (dark plastic)
+    const r = 12;
+    ctx.fillStyle = '#1b1d1f';
+    roundRect(ctx, cx - w/2, cy - h/2, w, h, r);
     ctx.fill();
-    // body
-    ctx.fillStyle = 'linear-gradient(180deg,#17181a,#242629)';
-    // subtle bevel
-    ctx.fillStyle = 'rgb(29,31,33)';
-    roundRect(ctx, x - w/2, y - h/2, w, h, r);
-    ctx.fill();
-    // top highlight
-    const grad = ctx.createLinearGradient(0, y - h/2,0, y + h/2);
-    grad.addColorStop(0,'rgba(255,255,255,0.02)');
-    grad.addColorStop(1,'rgba(0,0,0,0.25)');
-    ctx.fillStyle = grad;
-    roundRect(ctx, x - w/2, y - h/2, w, h, r);
-    ctx.fill();
-
-    // seams and slot for cassette
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 1;
-    roundRect(ctx, x - w/2 + 10, y - h/2 + 12, w - 20, h - 24, 6);
-    ctx.stroke();
+    // slot border
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth=1; roundRect(ctx, cx - w/2 + 12, cy - h/2 + 12, w-24, h-24, 8); ctx.stroke();
     ctx.restore();
   }
 
   function drawCassette(x,y,w,h){
     ctx.save();
-    // cassette shell
+    // outer cassette shell (off-white)
     const shellR = 8;
-    // outer shell
-    ctx.fillStyle = '#d7d2cc';
-    // darker plastic for cassette border
-    ctx.fillStyle = '#e9e6e2';
-    roundRect(ctx, x, y, w, h, shellR);
-    ctx.fill();
+    ctx.fillStyle = '#e9e6e2'; roundRect(ctx, x, y, w, h, shellR); ctx.fill();
+    // inner darker inset
+    ctx.fillStyle = '#d3cdc7'; roundRect(ctx, x+8, y+8, w-16, h-16, shellR-3); ctx.fill();
 
-    // inner shell (plastic body darker)
-    ctx.fillStyle = '#cfc9c3';
-    roundRect(ctx, x+8, y+8, w-16, h-16, shellR-3);
-    ctx.fill();
+    // label area (center)
+    const labelH = h*0.24; const labelW = w*0.6; const labelX = x + (w-labelW)/2; const labelY = y + h - 12 - labelH;
+    ctx.fillStyle = '#f6f3ef'; roundRect(ctx, labelX, labelY, labelW, labelH, 4); ctx.fill();
+    ctx.fillStyle = '#d0c9c2'; ctx.fillRect(labelX+8, labelY+10, labelW-16, 6);
 
-    // front plastic body - mimic dark plastic chassis inset
-    const insetX = x + 12;
-    const insetY = y + 14;
-    const insetW = w - 24;
-    const insetH = h - 28;
-    // translucent window area
-    const winH = insetH * 0.52;
-    const winW = insetW - 48;
-    const winX = x + (w - winW)/2;
-    const winY = y + 18;
+    // window
+    const winW = w*0.7; const winH = h*0.42; const winX = x + (w - winW)/2; const winY = y + 18;
+    // tinted window
+    ctx.fillStyle = 'rgba(18,20,22,0.6)'; roundRect(ctx, winX, winY, winW, winH, 6); ctx.fill();
 
-    // label area
-    const labelH = insetH * 0.32;
-    const labelY = y + h - 18 - labelH/2;
-    // draw window border
-    ctx.fillStyle = '#1f2124';
-    roundRect(ctx, insetX, insetY, insetW, insetH, 6);
-    ctx.fill();
+    // reels positions
+    const cy = winY + winH/2; const leftCx = winX + winW*0.28; const rightCx = winX + winW*0.72;
+    drawTapeBetween(leftCx, cy, rightCx, cy);
+    drawReel(leftCx, cy, reel.drawRadius, state.leftAngle, 1 - state.tapePos);
+    drawReel(rightCx, cy, reel.drawRadius, state.rightAngle, state.tapePos);
 
-    // label
-    ctx.fillStyle = '#efebe6';
-    roundRect(ctx, x + 24, labelY - labelH/2, w - 48, labelH, 4);
-    ctx.fill();
-    ctx.fillStyle = '#d0c9c2';
-    ctx.fillRect(x+30, labelY - labelH/2 + 8, w - 60, 6);
+    // small screws
+    ctx.fillStyle = '#6b6f72'; circle(ctx, x+20, y+20, 3); circle(ctx, x+w-20, y+20, 3);
 
-    // transparent window
-    ctx.save();
-    ctx.beginPath();
-    ctx.fillStyle = 'rgba(18,20,22,0.6)';
-    roundRect(ctx, winX, winY, winW, winH, 6);
-    ctx.fill();
-
-    // inside window: draw reels and tape
-    const centerY = winY + winH/2;
-    const leftCx = winX + winW*0.28;
-    const rightCx = winX + winW*0.72;
-    // current effective radii
-    const rLeftEff = reel.drawRadius * 0.9;
-    const rRightEff = reel.drawRadius * 0.9;
-
-    // draw tape path behind reels
-    drawTapeBetween(leftCx, centerY, rightCx, centerY, rLeftEff, rRightEff);
-
-    // draw left reel
-    drawReel(leftCx, centerY, reel.drawRadius, state.leftAngle, 1 - state.tapePos);
-    // draw right reel
-    drawReel(rightCx, centerY, reel.drawRadius, state.rightAngle, state.tapePos);
-
-    ctx.restore();
-
-    // small screws / details
-    ctx.fillStyle = '#55585b';
-    circle(ctx, x+22, y+22, 3);
-    circle(ctx, x+w-22, y+22, 3);
-
-    // cassette mouth - tape exit area
-    ctx.fillStyle = '#111214';
-    roundRect(ctx, x + w*0.14, y + h*0.36, w*0.72, h*0.12, 4);
-    ctx.fill();
+    // mouth
+    ctx.fillStyle = '#111214'; roundRect(ctx, x + w*0.14, y + h*0.36, w*0.72, h*0.12, 4); ctx.fill();
 
     ctx.restore();
   }
 
-  function drawReel(cx, cy, R, angle, woundFraction){
+  function drawReel(cx,cy,R,angle,woundFrac){
     ctx.save();
-    // hub
-    const hub = reel.hub;
-
     // outer plate
-    ctx.beginPath();
-    ctx.fillStyle = '#bfc3c6';
-    ctx.arc(cx,cy,R,0,Math.PI*2);
-    ctx.fill();
-    // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.15)';
-    ctx.beginPath();
-    ctx.arc(cx,cy,R-6,0,Math.PI*2);
-    ctx.fill();
-
-    // wound tape as a circular arc (darker area) showing how much tape is on this reel
-    const tapeR = hub + reel.tapeLayer * woundFraction;
-    ctx.beginPath();
-    ctx.fillStyle = '#2b2220';
-    ctx.arc(cx,cy,tapeR,0,Math.PI*2);
-    ctx.fill();
-
-    // spokes: rotate by angle
-    ctx.translate(cx,cy);
-    ctx.rotate(angle);
-    const spokeCount = 6;
-    ctx.fillStyle = '#90959a';
-    for (let i=0;i<spokeCount;i++){
-      ctx.save();
-      ctx.rotate(i*(Math.PI*2/spokeCount));
-      ctx.beginPath();
-      ctx.rect(hub-2, -3, R-hub-6, 6);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // hub circle
-    ctx.beginPath();
-    ctx.fillStyle = '#0f1113';
-    ctx.arc(0,0,hub-4,0,Math.PI*2);
-    ctx.fill();
-
-    // center screw
-    ctx.beginPath();
-    ctx.fillStyle = '#6a6f73';
-    ctx.arc(0,0,3.2,0,Math.PI*2);
-    ctx.fill();
-
+    ctx.beginPath(); ctx.fillStyle = '#bfc3c6'; ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.arc(cx,cy,R-6,0,Math.PI*2); ctx.fill();
+    // wound tape
+    const tapeR = reel.hub + reel.tapeLayer * woundFrac; ctx.beginPath(); ctx.fillStyle = '#2b2220'; ctx.arc(cx,cy,tapeR,0,Math.PI*2); ctx.fill();
+    // spokes
+    ctx.translate(cx,cy); ctx.rotate(angle);
+    const spokes = 6; ctx.fillStyle = '#90959a'; for (let i=0;i<spokes;i++){ ctx.save(); ctx.rotate(i*(Math.PI*2/spokes)); ctx.beginPath(); ctx.rect(reel.hub-2, -3, R-reel.hub-6, 6); ctx.fill(); ctx.restore(); }
+    // hub
+    ctx.beginPath(); ctx.fillStyle = '#0f1113'; ctx.arc(0,0,reel.hub-4,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.fillStyle = '#6a6f73'; ctx.arc(0,0,3.2,0,Math.PI*2); ctx.fill();
     ctx.restore();
   }
 
-  function drawTapeBetween(x1,y1,x2,y2,r1,r2){
-    // draw the visible tape strip between reels
+  function drawTapeBetween(x1,y1,x2,y2){
     ctx.save();
-    // tape path coordinates (slightly curved)
-    const topY = y1 - 6;
-    const bottomY = y1 + 6;
-    // create a clipping path inside the window
-    ctx.beginPath();
-    ctx.moveTo(x1 + r1*0.6, topY);
-    ctx.lineTo(x2 - r2*0.6, topY);
-    ctx.lineTo(x2 - r2*0.6, bottomY);
-    ctx.lineTo(x1 + r1*0.6, bottomY);
-    ctx.closePath();
-    ctx.clip();
-
-    // base tape
-    ctx.fillStyle = '#2b2220';
-    ctx.fillRect(x1, topY, x2 - x1, bottomY - topY);
-
-    // moving stripes to imply motion
-    const stripeW = 12;
-    tapeStripeOffset = (tapeStripeOffset + (state.mode === 'ff' || state.mode==='rew' ? 8 : (state.mode==='playing'?1.5:0)) ) % stripeW;
+    const topY = y1 - 6; const bottomY = y1 + 6;
+    ctx.beginPath(); ctx.moveTo(x1 + 20, topY); ctx.lineTo(x2 - 20, topY); ctx.lineTo(x2 - 20, bottomY); ctx.lineTo(x1 + 20, bottomY); ctx.closePath(); ctx.clip();
+    // base
+    ctx.fillStyle = '#2b2220'; ctx.fillRect(x1, topY, x2-x1, bottomY-topY);
+    // moving stripes
+    const stripeW = 12; stripeOffset = (stripeOffset + ((state.mode==='ff'||state.mode==='rew')?8:(state.mode==='playing'?1.6:0))) % stripeW;
     ctx.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let sx = -stripeW*2; sx < (x2 - x1)+stripeW*2; sx+= stripeW){
-      ctx.fillRect(x1 + sx + tapeStripeOffset, topY, stripeW/2, bottomY - topY);
-    }
-
-    // highlight along tape edge
-    const grad = ctx.createLinearGradient(0, topY, 0, bottomY);
-    grad.addColorStop(0, 'rgba(255,255,255,0.04)');
-    grad.addColorStop(0.5, 'rgba(255,255,255,0.01)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.25)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x1, topY, x2-x1, bottomY-topY);
-
+    for (let sx = -stripeW*2; sx < (x2-x1)+stripeW*2; sx+=stripeW){ ctx.fillRect(x1 + sx + stripeOffset, topY, stripeW/2, bottomY-topY); }
+    // subtle highlight
+    const g = ctx.createLinearGradient(0, topY, 0, bottomY); g.addColorStop(0,'rgba(255,255,255,0.04)'); g.addColorStop(0.5,'rgba(255,255,255,0.01)'); g.addColorStop(1,'rgba(0,0,0,0.25)'); ctx.fillStyle=g; ctx.fillRect(x1, topY, x2-x1, bottomY-topY);
     ctx.restore();
   }
 
-  /* utility shapes */
-  function roundRect(ctx,x,y,w,h,r){
-    const rad = r || 0;
-    ctx.beginPath();
-    ctx.moveTo(x+rad,y);
-    ctx.arcTo(x+w,y,x+w,y+h,rad);
-    ctx.arcTo(x+w,y+h,x,y+h,rad);
-    ctx.arcTo(x,y+h,x,y,rad);
-    ctx.arcTo(x,y,x+w,y,rad);
-    ctx.closePath();
+  /* ======================================================
+     7. main draw
+     ====================================================== */
+  function draw(){
+    fitCanvas();
+    const W = canvas.clientWidth; const H = canvas.clientHeight;
+    ctx.clearRect(0,0,W,H);
+    const cx = W/2; const cy = H/2;
+    const padX = Math.min(40, W*0.06); const padY = Math.min(28, H*0.06);
+    const boxW = W - padX*2; const boxH = H - padY*2;
+    drawHousing(cx, cy, boxW, boxH);
+    // cassette dims
+    const cW = Math.min(boxW*0.86, boxH*0.72); const cH = cW * 0.58; const cX = cx - cW/2; const cY = cy - cH/2;
+    drawCassette(cX, cY, cW, cH);
   }
-  function circle(ctx,x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
 
-  /* =======================================================
+  /* ======================================================
      8. animation loop
-     ======================================================= */
-  function step(now){
-    const dt = Math.min(0.06, (now - state.lastTime)/1000);
-    state.lastTime = now;
-
-    // compute tape linear fraction/sec based on mode
+     ====================================================== */
+  function loop(now){
+    const dt = Math.min(0.06, (now - state.last)/1000);
+    state.last = now;
+    // determine linear speed
     let linear = 0;
-    if (state.mode === 'playing') linear = SPEEDS.playing;
-    else if (state.mode === 'ff') linear = SPEEDS.ff;
-    else if (state.mode === 'rew') linear = SPEEDS.rew;
+    if (state.mode==='playing') linear = SPEEDS.playing;
+    else if (state.mode==='ff') linear = SPEEDS.ff;
+    else if (state.mode==='rew') linear = SPEEDS.rew;
     else linear = 0;
-
     // update tape position
-    state.tapePos += linear * dt;
-    state.tapePos = Math.max(0, Math.min(1, state.tapePos));
-
-    // compute effective reel radii (visual) for rotation math
-    const leftRadius = reel.hub + reel.tapeLayer * (1 - state.tapePos);
-    const rightRadius = reel.hub + reel.tapeLayer * state.tapePos;
-
-    // we simulate tape linear speed in px/sec relative to a baseline
-    const baselineLinearPx = 40; // tune for rotation look
-    const tapeLinearPx = baselineLinearPx * (Math.abs(linear)/SPEEDS.ff || 0.1) * (state.mode === 'playing' ? 0.25 : 1) ;
-    // Instead of complex physics, derive angular speed from linear movement and effective radii
-    // But preserve direction: when tapePos increases (winds to right), left unwinds (negative rotation), right winds (positive)
-    const sign = Math.sign(linear || 0);
+    state.tapePos = Math.max(0, Math.min(1, state.tapePos + linear * dt));
+    // radii
+    const leftR = reel.hub + reel.tapeLayer * (1 - state.tapePos);
+    const rightR = reel.hub + reel.tapeLayer * state.tapePos;
     if (linear !== 0){
-      const angLeft = - (Math.abs(linear) * 200) / leftRadius; // arbitrary scale for visual
-      const angRight = (Math.abs(linear) * 200) / rightRadius;
-      state.leftAngle += angLeft * dt;
-      state.rightAngle += angRight * dt;
+      const scale = Math.abs(linear)*220;
+      state.leftAngle += -scale/leftR * dt;
+      state.rightAngle += scale/rightR * dt;
     }
-
-    // when playing with small speed, rotate both slowly
-    if (state.mode === 'playing'){
-      // gentle motion even when tapePos static to show rotation
-      state.leftAngle += -0.8 * dt;
-      state.rightAngle += 0.8 * dt;
+    // gentle rotation when playing
+    if (state.mode==='playing'){
+      state.leftAngle += -0.8 * dt; state.rightAngle += 0.8 * dt;
     }
-
     draw();
-    requestAnimationFrame(step);
+    requestAnimationFrame(loop);
   }
 
-  // initialize
-  state.lastTime = performance.now();
-  resizeCanvas();
-  requestAnimationFrame(step);
-
-  // ensure controls are keyboard accessible
-  [btnPlay,btnStop,btnFF,btnRew].forEach(b=>{
-    b.setAttribute('tabindex','0');
+  /* safe init after DOM
+     ensures canvas has size before drawing
+  */
+  document.addEventListener('DOMContentLoaded', ()=>{
+    fitCanvas(); draw(); state.last = performance.now(); requestAnimationFrame(loop);
   });
 
-  // prevent console errors if audio absent
-  window.addEventListener('unhandledrejection',()=>{});
+  // guard against missing audio
+  window.addEventListener('unhandledrejection', ()=>{});
   </script>
 </body>
 </html>
