@@ -121,6 +121,8 @@
     tapePos: 0.48, // fraction on right reel
     leftAngle: 0,
     rightAngle: 0,
+    smallLeftAngle: 0,
+    smallRightAngle: 0,
     last: performance.now()
   };
 
@@ -239,13 +241,27 @@
     const cy = winY + winH/2;
     const leftCx = winX + winW*0.28;
     const rightCx = winX + winW*0.72;
-    
+
+    // small (drive) wheels positions (below main reels)
+    const smallOffsetY = Math.max(14, reel.drawRadius*0.8);
+    const smallCy = cy + smallOffsetY;
+    const smallR = Math.max(6, reel.drawRadius * 0.45);
+    const smallLeftCx = leftCx;
+    const smallRightCx = rightCx;
+
     // tape guides (small posts)
     ctx.fillStyle = '#6b6f72';
     circle(ctx, leftCx - 26, cy, 1.8);
     circle(ctx, rightCx + 26, cy, 1.8);
-    
-    drawTapeBetween(leftCx, cy, rightCx, cy);
+
+    // draw small drive wheels UNDER the tape so tape covers them visually
+    drawSmallWheel(smallLeftCx, smallCy, smallR, state.smallLeftAngle);
+    drawSmallWheel(smallRightCx, smallCy, smallR, state.smallRightAngle);
+
+    // draw tape (covers small wheels partially)
+    drawTapeBetween(leftCx, cy, rightCx, cy, smallLeftCx, smallCy, smallR, smallRightCx, smallCy, smallR);
+
+    // draw main reels ON TOP of the tape edges so their hubs overlap correctly
     drawReel(leftCx, cy, reel.drawRadius, state.leftAngle, 1 - state.tapePos);
     drawReel(rightCx, cy, reel.drawRadius, state.rightAngle, state.tapePos);
 
@@ -401,19 +417,71 @@
     ctx.restore();
   }
 
-  function drawTapeBetween(x1,y1,x2,y2){
+  // smaller drive wheel (capstan/drive) — faster, tighter geometry
+  function drawSmallWheel(cx,cy,R,angle){
     ctx.save();
+    ctx.translate(cx,cy);
+    // outer rim
+    ctx.beginPath();
+    ctx.fillStyle = '#6b6f72';
+    ctx.arc(0,0,R,0,Math.PI*2);
+    ctx.fill();
+    // subtle highlight
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // rotate spokes
+    ctx.rotate(angle);
+    ctx.fillStyle = '#3e4144';
+    const spokes = 8;
+    for (let i=0;i<spokes;i++){
+      ctx.save();
+      ctx.rotate(i*(Math.PI*2/spokes));
+      ctx.fillRect( -R*0.06, -R*0.85, R*0.6, R*0.2);
+      ctx.restore();
+    }
+
+    // hub
+    ctx.beginPath();
+    ctx.fillStyle = '#2a2c2e';
+    ctx.arc(0,0,R*0.32,0,Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.fillStyle = '#5a5d60';
+    ctx.arc(0,0,R*0.12,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawTapeBetween(x1,y1,x2,y2, sx1, sy1, sr1, sx2, sy2, sr2){
+    ctx.save();
+
+    // we'll draw tape as a band that passes over the two small wheels
     const topY = y1 - 5.5;
     const bottomY = y1 + 5.5;
-    
+
+    // construct path that arcs slightly over small wheels so tape appears to wrap across them
     ctx.beginPath();
     ctx.moveTo(x1 + 18, topY);
-    ctx.lineTo(x2 - 18, topY);
+    // approach left small wheel
+    const mid1x = sx1 - sr1*0.6;
+    ctx.quadraticCurveTo((x1 + 18 + mid1x)/2, topY - sr1*0.3, mid1x, topY);
+    // span between small wheels
+    const mid2x = sx2 + sr2*0.6;
+    ctx.lineTo(mid2x, topY);
+    // curve to right reel
+    ctx.quadraticCurveTo((mid2x + x2 - 18)/2, topY - sr2*0.3, x2 - 18, topY);
     ctx.lineTo(x2 - 18, bottomY);
-    ctx.lineTo(x1 + 18, bottomY);
+    // bottom edge back with similar curves
+    ctx.lineTo(x2 - 18, bottomY);
+    ctx.quadraticCurveTo((mid2x + x2 - 18)/2, bottomY + sr2*0.3, mid2x, bottomY);
+    ctx.lineTo(mid1x, bottomY);
+    ctx.quadraticCurveTo((x1 + 18 + mid1x)/2, bottomY + sr1*0.3, x1 + 18, bottomY);
     ctx.closePath();
+
     ctx.clip();
-    
+
     // tape base (dark brown/black)
     ctx.fillStyle = '#3a3228';
     ctx.fillRect(x1, topY, x2 - x1, bottomY - topY);
@@ -443,7 +511,7 @@
     g.addColorStop(1, 'rgba(0,0,0,0.15)');
     ctx.fillStyle = g;
     ctx.fillRect(x1, topY, x2 - x1, bottomY - topY);
-    
+
     ctx.restore();
   }
 
@@ -487,6 +555,8 @@
     // radii
     const leftR = reel.hub + reel.tapeLayer * (1 - state.tapePos);
     const rightR = reel.hub + reel.tapeLayer * state.tapePos;
+
+    // update large reel angles based on tape linear motion (physically consistent: larger radius -> slower angular speed)
     if (linear !== 0){
       const scale = Math.abs(linear)*220;
       state.leftAngle += -scale/leftR * dt;
@@ -497,6 +567,20 @@
       state.leftAngle += -0.8 * dt;
       state.rightAngle += 0.8 * dt;
     }
+
+    // compute small wheel geometry (match what drawCassette uses)
+    const smallR = Math.max(6, reel.drawRadius * 0.45);
+    // small wheels rotate faster — scale is larger to show faster capstan speed
+    if (linear !== 0){
+      const smallScale = Math.abs(linear) * 800; // faster visual speed
+      state.smallLeftAngle += -smallScale/smallR * dt;
+      state.smallRightAngle += smallScale/smallR * dt;
+    }
+    if (state.mode==='playing'){
+      state.smallLeftAngle += -6 * dt;
+      state.smallRightAngle += 6 * dt;
+    }
+
     draw();
     requestAnimationFrame(loop);
   }
