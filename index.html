@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Cassette Player — V1.1</title>
+  <title>Cassette Player — V2</title>
   <style>
     :root{
       --bg:#0e0f11;
@@ -154,77 +154,296 @@
 
   function drawHousing(cx,cy,w,h){
     ctx.save();
-    // outer shell (dark plastic)
-    const r = 12;
-    ctx.fillStyle = '#1b1d1f';
+    // outer shell with beveled edge effect
+    const r = 14;
+    ctx.fillStyle = '#272a2d';
     roundRect(ctx, cx - w/2, cy - h/2, w, h, r);
     ctx.fill();
-    // slot border
-    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth=1; roundRect(ctx, cx - w/2 + 12, cy - h/2 + 12, w-24, h-24, 8); ctx.stroke();
+    
+    // top/left highlight
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, cx - w/2 + 1, cy - h/2 + 1, w - 2, h - 2, r);
+    ctx.stroke();
+    
+    // bottom/right shadow
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, cx - w/2 + 0.5, cy - h/2 + 0.5, w - 1, h - 1, r);
+    ctx.stroke();
+    
+    // recessed slot area
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    roundRect(ctx, cx - w/2 + 10, cy - h/2 + 10, w-20, h-20, r-4);
+    ctx.fill();
+    
+    // inner slot border (shadow)
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, cx - w/2 + 11, cy - h/2 + 11, w-22, h-22, r-5);
+    ctx.stroke();
+    
     ctx.restore();
   }
 
   function drawCassette(x,y,w,h){
     ctx.save();
-    // outer cassette shell (off-white)
-    const shellR = 8;
-    ctx.fillStyle = '#e9e6e2'; roundRect(ctx, x, y, w, h, shellR); ctx.fill();
-    // inner darker inset
-    ctx.fillStyle = '#d3cdc7'; roundRect(ctx, x+8, y+8, w-16, h-16, shellR-3); ctx.fill();
+    
+    // outer cassette shell with subtle depth
+    const shellR = 9;
+    ctx.fillStyle = '#d4cfc5';
+    roundRect(ctx, x, y, w, h, shellR);
+    ctx.fill();
+    
+    // top highlight edge
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + shellR, y + 1);
+    ctx.lineTo(x + w - shellR, y + 1);
+    ctx.arcTo(x + w - 1, y + 1, x + w - 1, y + shellR, shellR);
+    ctx.stroke();
+    
+    // inner darker inset with beveled effect
+    const insetX = x + 9, insetY = y + 9, insetW = w - 18, insetH = h - 18;
+    ctx.fillStyle = '#b8b1a6';
+    roundRect(ctx, insetX, insetY, insetW, insetH, shellR - 2);
+    ctx.fill();
+    
+    // inner top shadow for depth
+    ctx.fillStyle = '#9d9690';
+    ctx.fillRect(insetX, insetY, insetW, 3);
 
-    // label area (center)
-    const labelH = h*0.24; const labelW = w*0.6; const labelX = x + (w-labelW)/2; const labelY = y + h - 12 - labelH;
-    ctx.fillStyle = '#f6f3ef'; roundRect(ctx, labelX, labelY, labelW, labelH, 4); ctx.fill();
-    ctx.fillStyle = '#d0c9c2'; ctx.fillRect(labelX+8, labelY+10, labelW-16, 6);
-
-    // window
-    const winW = w*0.7; const winH = h*0.42; const winX = x + (w - winW)/2; const winY = y + 18;
-    // tinted window
-    ctx.fillStyle = 'rgba(18,20,22,0.6)'; roundRect(ctx, winX, winY, winW, winH, 6); ctx.fill();
+    // window area with frame
+    const winW = w*0.68; const winH = h*0.44; const winX = x + (w - winW)/2; const winY = y + 14;
+    
+    // window frame (raised plastic)
+    ctx.fillStyle = '#c2bbb0';
+    roundRect(ctx, winX - 2, winY - 2, winW + 4, winH + 4, 5);
+    ctx.fill();
+    
+    // window frame inner shadow
+    ctx.fillStyle = '#9d9690';
+    ctx.fillRect(winX - 1, winY - 1, winW + 2, 2);
+    
+    // tinted window glass
+    ctx.fillStyle = 'rgba(12,14,16,0.7)';
+    roundRect(ctx, winX, winY, winW, winH, 4);
+    ctx.fill();
+    
+    // subtle window reflection
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(winX + 2, winY + 1, winW - 4, 2);
 
     // reels positions
-    const cy = winY + winH/2; const leftCx = winX + winW*0.28; const rightCx = winX + winW*0.72;
+    const cy = winY + winH/2;
+    const leftCx = winX + winW*0.28;
+    const rightCx = winX + winW*0.72;
+    
+    // tape guides (small posts)
+    ctx.fillStyle = '#6b6f72';
+    circle(ctx, leftCx - 26, cy, 1.8);
+    circle(ctx, rightCx + 26, cy, 1.8);
+    
     drawTapeBetween(leftCx, cy, rightCx, cy);
     drawReel(leftCx, cy, reel.drawRadius, state.leftAngle, 1 - state.tapePos);
     drawReel(rightCx, cy, reel.drawRadius, state.rightAngle, state.tapePos);
 
-    // small screws
-    ctx.fillStyle = '#6b6f72'; circle(ctx, x+20, y+20, 3); circle(ctx, x+w-20, y+20, 3);
+    // screws at top corners with depth
+    ctx.fillStyle = '#5a5d60';
+    circle(ctx, x + 14, y + 12, 2.2);
+    circle(ctx, x + w - 14, y + 12, 2.2);
+    ctx.fillStyle = '#454749';
+    circle(ctx, x + 14, y + 12, 1.2);
+    circle(ctx, x + w - 14, y + 12, 1.2);
+    
+    // screws at bottom corners
+    ctx.fillStyle = '#5a5d60';
+    circle(ctx, x + 14, y + h - 12, 2.2);
+    circle(ctx, x + w - 14, y + h - 12, 2.2);
+    ctx.fillStyle = '#454749';
+    circle(ctx, x + 14, y + h - 12, 1.2);
+    circle(ctx, x + w - 14, y + h - 12, 1.2);
 
-    // mouth
-    ctx.fillStyle = '#111214'; roundRect(ctx, x + w*0.14, y + h*0.36, w*0.72, h*0.12, 4); ctx.fill();
+    // label area with paper texture feel
+    const labelH = h*0.22;
+    const labelW = w*0.58;
+    const labelX = x + (w-labelW)/2;
+    const labelY = y + h - 11 - labelH;
+    
+    ctx.fillStyle = '#f2ede5';
+    roundRect(ctx, labelX, labelY, labelW, labelH, 2);
+    ctx.fill();
+    
+    // label frame line
+    ctx.strokeStyle = '#d4cfc5';
+    ctx.lineWidth = 0.5;
+    roundRect(ctx, labelX + 0.5, labelY + 0.5, labelW - 1, labelH - 1, 2);
+    ctx.stroke();
+    
+    // label text area (upper band)
+    ctx.fillStyle = '#c5bfb5';
+    ctx.fillRect(labelX + 6, labelY + 4, labelW - 12, 6);
+    
+    // label detail lines
+    ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(labelX + 6, labelY + 13);
+    ctx.lineTo(labelX + labelW - 6, labelY + 13);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(labelX + 6, labelY + 18);
+    ctx.lineTo(labelX + labelW - 6, labelY + 18);
+    ctx.stroke();
+
+    // tape slot area (pressure pad region)
+    ctx.fillStyle = '#1a1c1e';
+    roundRect(ctx, x + w*0.18, y + h*0.38, w*0.64, h*0.10, 2);
+    ctx.fill();
+    
+    // slot highlight
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 0.5;
+    roundRect(ctx, x + w*0.18 + 0.5, y + h*0.38 + 0.5, w*0.64 - 1, h*0.10 - 1, 2);
+    ctx.stroke();
 
     ctx.restore();
   }
 
   function drawReel(cx,cy,R,angle,woundFrac){
     ctx.save();
-    // outer plate
-    ctx.beginPath(); ctx.fillStyle = '#bfc3c6'; ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.arc(cx,cy,R-6,0,Math.PI*2); ctx.fill();
+    ctx.translate(cx,cy);
+    
+    // outer ring (metallic plastic)
+    ctx.beginPath();
+    ctx.fillStyle = '#a8acb0';
+    ctx.arc(0,0,R,0,Math.PI*2);
+    ctx.fill();
+    
+    // top beveled edge
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0,0,R-0.5,0,Math.PI*2);
+    ctx.stroke();
+    
+    // shadow ring
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0,0,R-2,0,Math.PI*2);
+    ctx.stroke();
+    
+    // mid-tone ring
+    ctx.fillStyle = '#8b8f93';
+    ctx.beginPath();
+    ctx.arc(0,0,R-4,0,Math.PI*2);
+    ctx.fill();
+    
     // wound tape
-    const tapeR = reel.hub + reel.tapeLayer * woundFrac; ctx.beginPath(); ctx.fillStyle = '#2b2220'; ctx.arc(cx,cy,tapeR,0,Math.PI*2); ctx.fill();
-    // spokes
-    ctx.translate(cx,cy); ctx.rotate(angle);
-    const spokes = 6; ctx.fillStyle = '#90959a'; for (let i=0;i<spokes;i++){ ctx.save(); ctx.rotate(i*(Math.PI*2/spokes)); ctx.beginPath(); ctx.rect(reel.hub-2, -3, R-reel.hub-6, 6); ctx.fill(); ctx.restore(); }
-    // hub
-    ctx.beginPath(); ctx.fillStyle = '#0f1113'; ctx.arc(0,0,reel.hub-4,0,Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.fillStyle = '#6a6f73'; ctx.arc(0,0,3.2,0,Math.PI*2); ctx.fill();
+    const tapeR = reel.hub + reel.tapeLayer * woundFrac;
+    ctx.beginPath();
+    ctx.fillStyle = '#3a342e';
+    ctx.arc(0,0,tapeR,0,Math.PI*2);
+    ctx.fill();
+    
+    // tape highlight
+    ctx.fillStyle = 'rgba(100,90,80,0.3)';
+    ctx.beginPath();
+    ctx.arc(0,0,tapeR-0.5,0,Math.PI*2);
+    ctx.fill();
+    
+    // spokes/slots
+    ctx.rotate(angle);
+    const spokes = 6;
+    ctx.fillStyle = '#6b7074';
+    for (let i=0;i<spokes;i++){
+      ctx.save();
+      ctx.rotate(i*(Math.PI*2/spokes));
+      // slot with depth
+      ctx.fillRect(reel.hub - 2, -3.5, R - reel.hub - 8, 7);
+      // slot shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(reel.hub - 2, 3, R - reel.hub - 8, 1);
+      ctx.fillStyle = '#6b7074';
+      ctx.restore();
+    }
+    
+    // inner ring
+    ctx.fillStyle = '#8b8f93';
+    ctx.beginPath();
+    ctx.arc(0,0,reel.hub + 2,0,Math.PI*2);
+    ctx.fill();
+    
+    // hub center (with spindle)
+    ctx.beginPath();
+    ctx.fillStyle = '#2a2c2e';
+    ctx.arc(0,0,reel.hub-3,0,Math.PI*2);
+    ctx.fill();
+    
+    // spindle highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.beginPath();
+    ctx.arc(0,0,reel.hub-5,0,Math.PI*2);
+    ctx.fill();
+    
+    // center post
+    ctx.fillStyle = '#5a5d60';
+    ctx.beginPath();
+    ctx.arc(0,0,2.4,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#3a3d3f';
+    ctx.beginPath();
+    ctx.arc(0,0,1.2,0,Math.PI*2);
+    ctx.fill();
+    
     ctx.restore();
   }
 
   function drawTapeBetween(x1,y1,x2,y2){
     ctx.save();
-    const topY = y1 - 6; const bottomY = y1 + 6;
-    ctx.beginPath(); ctx.moveTo(x1 + 20, topY); ctx.lineTo(x2 - 20, topY); ctx.lineTo(x2 - 20, bottomY); ctx.lineTo(x1 + 20, bottomY); ctx.closePath(); ctx.clip();
-    // base
-    ctx.fillStyle = '#2b2220'; ctx.fillRect(x1, topY, x2-x1, bottomY-topY);
-    // moving stripes
-    const stripeW = 12; stripeOffset = (stripeOffset + ((state.mode==='ff'||state.mode==='rew')?8:(state.mode==='playing'?1.6:0))) % stripeW;
-    ctx.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let sx = -stripeW*2; sx < (x2-x1)+stripeW*2; sx+=stripeW){ ctx.fillRect(x1 + sx + stripeOffset, topY, stripeW/2, bottomY-topY); }
-    // subtle highlight
-    const g = ctx.createLinearGradient(0, topY, 0, bottomY); g.addColorStop(0,'rgba(255,255,255,0.04)'); g.addColorStop(0.5,'rgba(255,255,255,0.01)'); g.addColorStop(1,'rgba(0,0,0,0.25)'); ctx.fillStyle=g; ctx.fillRect(x1, topY, x2-x1, bottomY-topY);
+    const topY = y1 - 5.5;
+    const bottomY = y1 + 5.5;
+    
+    ctx.beginPath();
+    ctx.moveTo(x1 + 18, topY);
+    ctx.lineTo(x2 - 18, topY);
+    ctx.lineTo(x2 - 18, bottomY);
+    ctx.lineTo(x1 + 18, bottomY);
+    ctx.closePath();
+    ctx.clip();
+    
+    // tape base (dark brown/black)
+    ctx.fillStyle = '#3a3228';
+    ctx.fillRect(x1, topY, x2 - x1, bottomY - topY);
+    
+    // subtle tape grain
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    for (let i = 0; i < 6; i++){
+      ctx.fillRect(x1 + i * 20, topY, 1, bottomY - topY);
+    }
+    
+    // moving stripes (oxide coating simulation)
+    const stripeW = 14;
+    stripeOffset = (stripeOffset + ((state.mode==='ff'||state.mode==='rew')?8:(state.mode==='playing'?1.6:0))) % stripeW;
+    ctx.fillStyle = 'rgba(50,45,40,0.4)';
+    for (let sx = -stripeW*2; sx < (x2-x1)+stripeW*2; sx+=stripeW){
+      ctx.fillRect(x1 + sx + stripeOffset, topY, stripeW/2, bottomY - topY);
+    }
+    
+    // tape top highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(x1, topY, x2 - x1, 1);
+    
+    // tape gradient highlight (subtle)
+    const g = ctx.createLinearGradient(0, topY, 0, bottomY);
+    g.addColorStop(0, 'rgba(255,255,255,0.05)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.01)');
+    g.addColorStop(1, 'rgba(0,0,0,0.15)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x1, topY, x2 - x1, bottomY - topY);
+    
     ctx.restore();
   }
 
@@ -233,14 +452,21 @@
      ====================================================== */
   function draw(){
     fitCanvas();
-    const W = canvas.clientWidth; const H = canvas.clientHeight;
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
     ctx.clearRect(0,0,W,H);
-    const cx = W/2; const cy = H/2;
-    const padX = Math.min(40, W*0.06); const padY = Math.min(28, H*0.06);
-    const boxW = W - padX*2; const boxH = H - padY*2;
+    const cx = W/2;
+    const cy = H/2;
+    const padX = Math.min(40, W*0.06);
+    const padY = Math.min(28, H*0.06);
+    const boxW = W - padX*2;
+    const boxH = H - padY*2;
     drawHousing(cx, cy, boxW, boxH);
     // cassette dims
-    const cW = Math.min(boxW*0.86, boxH*0.72); const cH = cW * 0.58; const cX = cx - cW/2; const cY = cy - cH/2;
+    const cW = Math.min(boxW*0.84, boxH*0.70);
+    const cH = cW * 0.58;
+    const cX = cx - cW/2;
+    const cY = cy - cH/2;
     drawCassette(cX, cY, cW, cH);
   }
 
@@ -268,7 +494,8 @@
     }
     // gentle rotation when playing
     if (state.mode==='playing'){
-      state.leftAngle += -0.8 * dt; state.rightAngle += 0.8 * dt;
+      state.leftAngle += -0.8 * dt;
+      state.rightAngle += 0.8 * dt;
     }
     draw();
     requestAnimationFrame(loop);
@@ -278,7 +505,10 @@
      ensures canvas has size before drawing
   */
   document.addEventListener('DOMContentLoaded', ()=>{
-    fitCanvas(); draw(); state.last = performance.now(); requestAnimationFrame(loop);
+    fitCanvas();
+    draw();
+    state.last = performance.now();
+    requestAnimationFrame(loop);
   });
 
   // guard against missing audio
